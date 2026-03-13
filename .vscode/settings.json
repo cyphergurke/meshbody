@@ -5,6 +5,7 @@
   "files.insertFinalNewline": false,
   "files.trimFinalNewlines": false,
   "cmake.configureOnOpen": false,
+  "C_Cpp.default.configurationProvider": "platformio.platformio-ide",
   "[cpp]": {
     "editor.defaultFormatter": "trunk.io"
   },
