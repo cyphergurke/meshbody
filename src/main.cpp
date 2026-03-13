@@ -10,6 +10,9 @@
 #include "RadioLibInterface.h"
 #include "ReliableRouter.h"
 #include "TransmitHistory.h"
+#include "tracker/TrackerSettings.h"
+#include "tracker/TrackerRadio.h"
+#include "tracker/TrackerTarget.h"
 #include "airtime.h"
 #include "buzz.h"
 #include "power/PowerHAL.h"
@@ -704,6 +707,9 @@ void setup()
     // We do this as early as possible because this loads preferences from flash
     // but we need to do this after main cpu init (esp32setup), because we need the random seed set
     nodeDB = new NodeDB;
+    trackerSettings.loadFromDisk();
+    TrackerRadio::applySettingsToConfig();
+    TrackerTarget::logState();
 
     // Initialize transmit history to persist broadcast throttle timers across reboots
     TransmitHistory::getInstance()->loadFromDisk();

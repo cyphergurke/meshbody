@@ -37,6 +37,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "draw/MessageRenderer.h"
 #include "draw/NodeListRenderer.h"
 #include "draw/NotificationRenderer.h"
+#include "draw/TrackerRenderer.h"
 #include "draw/UIRenderer.h"
 #include "modules/CannedMessageModule.h"
 
@@ -99,7 +100,7 @@ namespace graphics
 #define IDLE_FRAMERATE 1 // in fps
 
 // DEBUG
-#define NUM_EXTRA_FRAMES 3 // text message and debug frame
+#define NUM_EXTRA_FRAMES 7 // base non-node frames plus tracker-only frames
 // if defined a pixel will blink to show redraws
 // #define SHOW_REDRAWS
 #define ASCII_BELL '\x07'
@@ -1065,6 +1066,24 @@ void Screen::setFrames(FrameFocus focus)
         indicatorIcons.push_back(icon_home);
     }
 
+    if (graphics::TrackerRenderer::isTrackerUiEnabled()) {
+        fsi.positions.trackerHome = numframes;
+        normalFrames[numframes++] = graphics::TrackerRenderer::drawTrackerHome;
+        indicatorIcons.push_back(icon_home);
+
+        fsi.positions.trackerTarget = numframes;
+        normalFrames[numframes++] = graphics::TrackerRenderer::drawTrackerTarget;
+        indicatorIcons.push_back(icon_node);
+
+        fsi.positions.trackerGps = numframes;
+        normalFrames[numframes++] = graphics::TrackerRenderer::drawTrackerGps;
+        indicatorIcons.push_back(icon_compass);
+
+        fsi.positions.trackerInfo = numframes;
+        normalFrames[numframes++] = graphics::TrackerRenderer::drawTrackerInfo;
+        indicatorIcons.push_back(icon_system);
+    }
+
     fsi.positions.textMessage = numframes;
     normalFrames[numframes++] = graphics::MessageRenderer::drawTextMessageFrame;
     indicatorIcons.push_back(icon_mail);
@@ -1776,6 +1795,11 @@ int Screen::handleInputEvent(const InputEvent *event)
             } else if (event->inputEvent == INPUT_BROKER_SELECT) {
                 if (this->ui->getUiState()->currentFrame == framesetInfo.positions.home) {
                     menuHandler::homeBaseMenu();
+                } else if (this->ui->getUiState()->currentFrame == framesetInfo.positions.trackerHome ||
+                           this->ui->getUiState()->currentFrame == framesetInfo.positions.trackerTarget ||
+                           this->ui->getUiState()->currentFrame == framesetInfo.positions.trackerGps ||
+                           this->ui->getUiState()->currentFrame == framesetInfo.positions.trackerInfo) {
+                    graphics::TrackerRenderer::handleSelectAction();
                 } else if (this->ui->getUiState()->currentFrame == framesetInfo.positions.system) {
                     menuHandler::systemBaseMenu();
 #if HAS_GPS
