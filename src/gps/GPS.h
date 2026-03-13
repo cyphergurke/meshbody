@@ -105,15 +105,21 @@ class GPS : private concurrency::OSThread
     void setPowerState(GPSPowerState newState, uint32_t sleepMs = 0);
 
     /// Returns true if we have acquired GPS lock.
-    virtual bool hasLock();
+    virtual bool hasLock() const;
 
     /// Returns true if there's valid data flow with the chip.
-    virtual bool hasFlow();
+    virtual bool hasFlow() const;
 
     /// Return true if we are connected to a GPS
     bool isConnected() const { return hasGPS; }
 
     bool isPowerSaving() const { return config.position.gps_mode != meshtastic_Config_PositionConfig_GpsMode_ENABLED; }
+
+    bool isInitFinished() const { return GPSInitFinished; }
+
+    bool isProbeExhausted() const { return probeExhausted; }
+
+    bool isSearchingForFix() const { return powerState == GPS_ACTIVE && !hasLock(); }
 
     // Empty the input buffer as quickly as possible
     void clearBuffer();
@@ -191,6 +197,7 @@ class GPS : private concurrency::OSThread
 
     bool GPSInitFinished = false; // Init thread finished?
     bool GPSInitStarted = false;  // Init thread finished?
+    bool probeExhausted = false;  // Probing completed without detecting a device for this boot
 
     GPSPowerState powerState = GPS_OFF; // GPS_ACTIVE if we want a location right now
 

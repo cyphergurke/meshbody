@@ -42,3 +42,9 @@
 #define SX126X_DIO3_TCXO_VOLTAGE 1.8
 
 #define HAS_32768HZ 1
+
+// Optional external UART GPS for tracker-oriented builds.
+// GT-U7 / NEO-6M-style wiring uses GPS TXD -> GPIO 48 and GPS RXD -> GPIO 47.
+#define HAS_GPS 1
+#define GPS_RX_PIN 48
+#define GPS_TX_PIN 47

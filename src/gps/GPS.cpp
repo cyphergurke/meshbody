@@ -511,7 +511,8 @@ bool GPS::setup()
                 gnssModel = probe(rareSerialSpeeds[speedSelect]);
                 if (gnssModel == GNSS_MODEL_UNKNOWN) {
                     if (currentStep == 0 && ++speedSelect == array_count(rareSerialSpeeds)) {
-                        LOG_WARN("Give up on GPS probe and set to %d", GPS_BAUDRATE);
+                        LOG_INFO("GPS probe exhausted without response at configured UART pins");
+                        probeExhausted = true;
                         return true;
                     }
                 }
@@ -1083,16 +1084,23 @@ void GPS::publishUpdate()
 
 int32_t GPS::runOnce()
 {
-    if (!GPSInitFinished) {
-        if (!_serial_gps || config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_NOT_PRESENT) {
-            LOG_INFO("GPS set to not-present. Skip probe");
-            return disable();
-        }
-        if (!setup())
-            return currentDelay; // Setup failed, re-run in two seconds
+        if (!GPSInitFinished) {
+            if (!_serial_gps || config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_NOT_PRESENT) {
+                LOG_INFO("GPS set to not-present. Skip probe");
+                return disable();
+            }
+            if (!setup())
+                return currentDelay; // Setup failed, re-run in two seconds
 
-        // We have now loaded our saved preferences from flash
-        if (config.position.gps_mode != meshtastic_Config_PositionConfig_GpsMode_ENABLED) {
+            if (probeExhausted && !isConnected()) {
+                LOG_INFO("GPS probe found no device. Treat GPS as absent for this boot");
+                GPSInitFinished = true;
+                publishUpdate();
+                return disable();
+            }
+
+            // We have now loaded our saved preferences from flash
+            if (config.position.gps_mode != meshtastic_Config_PositionConfig_GpsMode_ENABLED) {
             return disable();
         }
         GPSInitFinished = true;
@@ -1817,7 +1825,7 @@ bool GPS::lookForLocation()
     return true;
 }
 
-bool GPS::hasLock()
+bool GPS::hasLock() const
 {
     // Using GPGGA fix quality indicator
     if (fixQual >= 1 && fixQual <= 5) {
@@ -1831,7 +1839,7 @@ bool GPS::hasLock()
     return false;
 }
 
-bool GPS::hasFlow()
+bool GPS::hasFlow() const
 {
     return reader.passedChecksum() > 0;
 }
@@ -1881,6 +1889,8 @@ void GPS::enable()
 {
     // Clear the old scheduling info (reset the lock-time prediction)
     scheduling.reset();
+    probeExhausted = false;
+    GPSInitFinished = false;
 
     enabled = true;
     setInterval(GPS_THREAD_INTERVAL);
