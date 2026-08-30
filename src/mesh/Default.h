@@ -30,6 +30,9 @@
 #define min_node_info_broadcast_secs 60 * 60 // No regular broadcasts of more than once an hour
 #define min_neighbor_info_broadcast_secs 4 * 60 * 60
 #define default_map_publish_interval_secs 60 * 60
+#ifndef default_channel_position_precision
+#define default_channel_position_precision 32
+#endif
 
 // Traffic management defaults
 #define default_traffic_mgmt_position_precision_bits 24         // ~10m grid cells
