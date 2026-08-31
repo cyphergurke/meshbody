@@ -39,6 +39,37 @@ static constexpr PositionPrecisionOption POSITION_PRECISION_OPTIONS[] = {
     {12, "5.8 km", "3.6 mi"},   {11, "12 km", "7.3 mi"}, {10, "23 km", "15 mi"},
 };
 
+static ChannelIndex getPositionPrecisionChannelIndex()
+{
+    for (ChannelIndex i = 0; i < MAX_NUM_CHANNELS; i++) {
+        const meshtastic_Channel &ch = channels.getByIndex(i);
+        if (ch.role != meshtastic_Channel_Role_DISABLED && ch.settings.has_module_settings &&
+            ch.settings.module_settings.position_precision > 0)
+            return i;
+    }
+
+    return channels.getPrimaryIndex();
+}
+
+static uint32_t getPositionPrecision(ChannelIndex channelIndex)
+{
+    const meshtastic_Channel &ch = channels.getByIndex(channelIndex);
+    if (ch.settings.has_module_settings && ch.settings.module_settings.position_precision > 0)
+        return ch.settings.module_settings.position_precision;
+
+    return default_channel_position_precision;
+}
+
+static const char *getPositionPrecisionLabel(uint32_t precision)
+{
+    for (const auto &opt : POSITION_PRECISION_OPTIONS) {
+        if (opt.value == precision)
+            return (config.display.units == meshtastic_Config_DisplayConfig_DisplayUnits_IMPERIAL) ? opt.imperial : opt.metric;
+    }
+
+    return "Unknown";
+}
+
 InkHUD::MenuApplet::MenuApplet() : concurrency::OSThread("MenuApplet")
 {
     // No timer tasks at boot
@@ -851,6 +882,24 @@ void InkHUD::MenuApplet::execute(MenuItem item)
         break;
     }
 
+    case SET_POSITION_PRECISION: {
+        auto &ch = channels.getByIndex(getPositionPrecisionChannelIndex());
+
+        if (!ch.settings.has_module_settings)
+            ch.settings.has_module_settings = true;
+
+        uint8_t index = cursor - 1; // Cursor - 1 because of "Back"
+
+        constexpr uint8_t optionCount = sizeof(POSITION_PRECISION_OPTIONS) / sizeof(POSITION_PRECISION_OPTIONS[0]);
+
+        if (index < optionCount)
+            ch.settings.module_settings.position_precision = POSITION_PRECISION_OPTIONS[index].value;
+
+        nodeDB->saveToDisk(SEGMENT_CHANNELS);
+        service->reloadConfig(SEGMENT_CHANNELS);
+        break;
+    }
+
     case RESET_NODEDB_ALL:
         InkHUD::getInstance()->notifyApplyingChanges();
         nodeDB->resetNodes();
@@ -1008,6 +1057,31 @@ void InkHUD::MenuApplet::showPage(MenuPage page)
             items.push_back(MenuItem("GPS", MenuAction::TOGGLE_GPS, MenuPage::NODE_CONFIG_POSITION, &gpsEnabled));
         }
 #endif
+        {
+            ChannelIndex precisionChannel = getPositionPrecisionChannelIndex();
+            uint32_t precision = getPositionPrecision(precisionChannel);
+            nodeConfigLabels.emplace_back("Precision: " + std::string(getPositionPrecisionLabel(precision)));
+            items.push_back(
+                MenuItem(nodeConfigLabels.back().c_str(), MenuAction::NO_ACTION, MenuPage::NODE_CONFIG_POSITION_PRECISION));
+        }
+        items.push_back(MenuItem("Exit", MenuPage::EXIT));
+        break;
+    }
+
+    case NODE_CONFIG_POSITION_PRECISION: {
+        previousPage = MenuPage::NODE_CONFIG_POSITION;
+        items.push_back(MenuItem("Back", previousPage));
+
+        constexpr uint8_t optionCount = sizeof(POSITION_PRECISION_OPTIONS) / sizeof(POSITION_PRECISION_OPTIONS[0]);
+        for (uint8_t i = 0; i < optionCount; i++) {
+            const auto &opt = POSITION_PRECISION_OPTIONS[i];
+            const char *label =
+                (config.display.units == meshtastic_Config_DisplayConfig_DisplayUnits_IMPERIAL) ? opt.imperial : opt.metric;
+            nodeConfigLabels.emplace_back(label);
+
+            items.push_back(MenuItem(nodeConfigLabels.back().c_str(), MenuAction::SET_POSITION_PRECISION,
+                                     MenuPage::NODE_CONFIG_POSITION));
+        }
         items.push_back(MenuItem("Exit", MenuPage::EXIT));
         break;
     }

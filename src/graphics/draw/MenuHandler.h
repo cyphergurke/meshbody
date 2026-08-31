@@ -26,6 +26,7 @@ class menuHandler
         GpsSmartPositionMenu,
         GpsUpdateIntervalMenu,
         GpsPositionBroadcastMenu,
+        GpsPrecisionMenu,
         CompassPointNorthMenu,
         ResetNodeDbMenu,
         BuzzerModeMenuPicker,
@@ -87,6 +88,7 @@ class menuHandler
     static void GPSSmartPositionMenu();
     static void GPSUpdateIntervalMenu();
     static void GPSPositionBroadcastMenu();
+    static void GPSPrecisionMenu();
     static void BuzzerModeMenu();
     static void switchToMUIMenu();
     static void TFTColorPickerMenu(OLEDDisplay *display);
@@ -155,6 +157,7 @@ using CompassOption = MenuOption<meshtastic_CompassMode>;
 using ScreenColorOption = MenuOption<ScreenColor>;
 using GPSToggleOption = MenuOption<meshtastic_Config_PositionConfig_GpsMode>;
 using GPSFormatOption = MenuOption<meshtastic_DeviceUIConfig_GpsCoordinateFormat>;
+using GPSPrecisionOption = MenuOption<uint32_t>;
 using NodeNameOption = MenuOption<bool>;
 using PositionMenuOption = MenuOption<int>;
 using ManageNodeOption = MenuOption<int>;

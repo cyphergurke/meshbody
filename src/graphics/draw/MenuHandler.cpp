@@ -56,6 +56,30 @@ BannerOverlayOptions createStaticBannerOptions(const char *message, const MenuOp
     return bannerOptions;
 }
 
+struct PositionPrecisionOption {
+    uint32_t value;
+    const char *metric;
+    const char *imperial;
+};
+
+static constexpr PositionPrecisionOption POSITION_PRECISION_OPTIONS[] = {
+    {32, "1 m", "3 ft"},        {18, "23 m", "76 ft"},  {16, "92 m", "302 ft"},  {15, "184 m", "603 ft"},
+    {14, "367 m", "0.2 mi"},    {13, "735 m", "0.5 mi"}, {12, "1.5 km", "0.9 mi"}, {11, "2.9 km", "1.8 mi"},
+    {10, "5.8 km", "3.6 mi"},   {9, "12 km", "7.3 mi"}, {8, "23 km", "15 mi"},
+};
+
+ChannelIndex getPositionPrecisionChannelIndex()
+{
+    for (ChannelIndex i = 0; i < MAX_NUM_CHANNELS; i++) {
+        const meshtastic_Channel &ch = channels.getByIndex(i);
+        if (ch.role != meshtastic_Channel_Role_DISABLED && ch.settings.has_module_settings &&
+            ch.settings.module_settings.position_precision > 0)
+            return i;
+    }
+
+    return channels.getPrimaryIndex();
+}
+
 } // namespace
 
 menuHandler::screenMenus menuHandler::menuQueue = MenuNone;
@@ -1197,7 +1221,8 @@ void menuHandler::positionBaseMenu()
         CompassCalibrate,
         GPSSmartPosition,
         GPSUpdateInterval,
-        GPSPositionBroadcast
+        GPSPositionBroadcast,
+        GPSPrecision
     };
 
     static const PositionMenuOption baseOptions[] = {
@@ -1205,6 +1230,7 @@ void menuHandler::positionBaseMenu()
         {"On/Off Toggle", OptionsAction::Select, static_cast<int>(PositionAction::GpsToggle)},
         {"Format", OptionsAction::Select, static_cast<int>(PositionAction::GpsFormat)},
         {"Smart Position", OptionsAction::Select, static_cast<int>(PositionAction::GPSSmartPosition)},
+        {"Precision", OptionsAction::Select, static_cast<int>(PositionAction::GPSPrecision)},
         {"Update Interval", OptionsAction::Select, static_cast<int>(PositionAction::GPSUpdateInterval)},
         {"Broadcast Interval", OptionsAction::Select, static_cast<int>(PositionAction::GPSPositionBroadcast)},
         {"Compass", OptionsAction::Select, static_cast<int>(PositionAction::CompassMenu)},
@@ -1215,6 +1241,7 @@ void menuHandler::positionBaseMenu()
         {"On/Off Toggle", OptionsAction::Select, static_cast<int>(PositionAction::GpsToggle)},
         {"Format", OptionsAction::Select, static_cast<int>(PositionAction::GpsFormat)},
         {"Smart Position", OptionsAction::Select, static_cast<int>(PositionAction::GPSSmartPosition)},
+        {"Precision", OptionsAction::Select, static_cast<int>(PositionAction::GPSPrecision)},
         {"Update Interval", OptionsAction::Select, static_cast<int>(PositionAction::GPSUpdateInterval)},
         {"Broadcast Interval", OptionsAction::Select, static_cast<int>(PositionAction::GPSPositionBroadcast)},
         {"Compass", OptionsAction::Select, static_cast<int>(PositionAction::CompassMenu)},
@@ -1264,6 +1291,10 @@ void menuHandler::positionBaseMenu()
             break;
         case PositionAction::GPSPositionBroadcast:
             menuQueue = GpsPositionBroadcastMenu;
+            screen->runNow();
+            break;
+        case PositionAction::GPSPrecision:
+            menuQueue = GpsPrecisionMenu;
             screen->runNow();
             break;
         }
@@ -1731,6 +1762,59 @@ void menuHandler::GPSSmartPositionMenu()
         }
     };
     bannerOptions.InitialSelected = config.position.position_broadcast_smart_enabled ? 1 : 2;
+    screen->showOverlayBanner(bannerOptions);
+}
+
+void menuHandler::GPSPrecisionMenu()
+{
+    static const char *optionsArray[1 + (sizeof(POSITION_PRECISION_OPTIONS) / sizeof(POSITION_PRECISION_OPTIONS[0]))];
+    static int optionsEnumArray[1 + (sizeof(POSITION_PRECISION_OPTIONS) / sizeof(POSITION_PRECISION_OPTIONS[0]))];
+
+    optionsArray[0] = "Back";
+    optionsEnumArray[0] = -1;
+
+    constexpr size_t optionCount = sizeof(POSITION_PRECISION_OPTIONS) / sizeof(POSITION_PRECISION_OPTIONS[0]);
+    for (size_t i = 0; i < optionCount; ++i) {
+        const auto &opt = POSITION_PRECISION_OPTIONS[i];
+        optionsArray[i + 1] =
+            (config.display.units == meshtastic_Config_DisplayConfig_DisplayUnits_IMPERIAL) ? opt.imperial : opt.metric;
+        optionsEnumArray[i + 1] = static_cast<int>(opt.value);
+    }
+
+    BannerOverlayOptions bannerOptions;
+    bannerOptions.message = "GPS Precision";
+    bannerOptions.optionsArrayPtr = optionsArray;
+    bannerOptions.optionsEnumPtr = optionsEnumArray;
+    bannerOptions.optionsCount = optionCount + 1;
+    bannerOptions.bannerCallback = [](int selected) -> void {
+        if (selected < 0) {
+            menuQueue = PositionBaseMenu;
+            screen->runNow();
+            return;
+        }
+
+        auto &ch = channels.getByIndex(getPositionPrecisionChannelIndex());
+        if (!ch.settings.has_module_settings)
+            ch.settings.has_module_settings = true;
+
+        ch.settings.module_settings.position_precision = static_cast<uint32_t>(selected);
+        nodeDB->saveToDisk(SEGMENT_CHANNELS);
+        service->reloadConfig(SEGMENT_CHANNELS);
+    };
+
+    ChannelIndex channelIndex = getPositionPrecisionChannelIndex();
+    const auto &ch = channels.getByIndex(channelIndex);
+    uint32_t currentPrecision = ch.settings.has_module_settings && ch.settings.module_settings.position_precision > 0
+                                    ? ch.settings.module_settings.position_precision
+                                    : default_channel_position_precision;
+    bannerOptions.InitialSelected = 0;
+    for (size_t i = 0; i < optionCount; ++i) {
+        if (POSITION_PRECISION_OPTIONS[i].value == currentPrecision) {
+            bannerOptions.InitialSelected = i + 1;
+            break;
+        }
+    }
+
     screen->showOverlayBanner(bannerOptions);
 }
 
@@ -2693,6 +2777,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
         break;
     case GpsPositionBroadcastMenu:
         GPSPositionBroadcastMenu();
+        break;
+    case GpsPrecisionMenu:
+        GPSPrecisionMenu();
         break;
 #endif
     case CompassPointNorthMenu:
